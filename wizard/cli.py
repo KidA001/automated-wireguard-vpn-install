@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import segno
 
-from wizard import cloudflare, detect, dnsrecords, prompts, runner, secrets_store, sshboot, state, ui
+from wizard import cloudflare, detect, dnsrecords, prompts, runner, secrets_store, sshboot, state, ui, upgrade
 from wizard import settings as settings_mod
 
 
@@ -34,7 +34,17 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="save the server identity to the vault (+ an encrypted backup if enabled) and exit",
     )
-    return p.parse_args(argv)
+    p.add_argument(
+        "--upgrade",
+        metavar="SERVICE",
+        choices=list(upgrade.SERVICES),
+        help="move one service (" + ", ".join(upgrade.SERVICES) + ") to its next major version "
+        "and deploy just that, without the questions",
+    )
+    args = p.parse_args(argv)
+    if args.upgrade and (args.tags or args.check or args.reconfigure):
+        p.error("--upgrade can't be combined with --tags, --check or --reconfigure")
+    return args
 
 
 def admin_login_works(settings: dict[str, Any]) -> bool:
@@ -197,6 +207,21 @@ def summary(settings: dict[str, Any], alias: str, staging: bool) -> None:
     ui.note(f"Passkey codes: ssh -t {alias} sudo vpn-status --auth-code")
 
 
+def plan_upgrade(service: str) -> tuple[str, str]:
+    """(current track, next-major track). They're equal if it already tracks the newest major."""
+    old = upgrade.current_track(upgrade.SERVICES[service])
+    ui.heading(f"Upgrade {service}")
+    new = upgrade.next_track(old, upgrade.registry_tags(upgrade.split_ref(old)[0]))
+    if new is None:
+        ui.info(f"{service} already tracks its newest major version ({old}); making sure the server runs it.")
+        return old, old
+    ui.info(f"{old}  →  {new}")
+    ui.warn("A new major version can include breaking changes. Read its release notes first.")
+    if not ui.confirm(f"Upgrade {service} now?", default=True):
+        raise SystemExit("Cancelled; nothing was changed.")
+    return old, new
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     ui.NON_INTERACTIVE = args.non_interactive
@@ -228,6 +253,14 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("No authenticator secret yet; run ./deploy.sh first.")
         show_totp(settings, vault)
         return 0
+
+    upgraded = None
+    if args.upgrade:
+        if not settings_mod.SETTINGS_FILE.exists():
+            raise SystemExit("Set the server up first with ./deploy.sh.")
+        upgraded = plan_upgrade(args.upgrade)
+        args.non_interactive = ui.NON_INTERACTIVE = True
+        args.tags = f"maintenance,{upgrade.SERVICES[args.upgrade]}"
 
     ui.heading("WireGuard VPN server")
     first_run = not settings_mod.SETTINGS_FILE.exists()
@@ -308,8 +341,17 @@ def main(argv: list[str] | None = None) -> int:
         # The ssh role reconnects on the new port with strict host key checking.
         sshboot.pin_extra_port(ip, port, int(settings["ssh_port"]))
     runner.write_inventory(settings, admin, port)
+    if upgraded and upgraded[0] != upgraded[1]:
+        upgrade.set_track(upgrade.SERVICES[args.upgrade], *upgraded)
     try:
         runner.playbook("site.yml", vault_pw, extra_vars=extra, tags=args.tags, check=args.check)
+    except SystemExit:
+        if upgraded and upgraded[0] != upgraded[1]:
+            ui.warn(
+                f"To go back, set images.{upgrade.SERVICES[args.upgrade]} to {upgraded[0]} in "
+                f"ansible/group_vars/all.yml and run: ./deploy.sh --non-interactive --tags {args.tags}"
+            )
+        raise
     finally:
         for path in restore_files:
             path.unlink(missing_ok=True)
@@ -341,6 +383,10 @@ def main(argv: list[str] | None = None) -> int:
             settings["totp_shown"] = True
             settings_mod.save(settings)
     summary(settings, alias, args.staging)
+    if upgraded:
+        ui.success(f"{args.upgrade} is on {upgraded[1]}")
+        if upgraded[0] != upgraded[1]:
+            ui.note("Commit ansible/group_vars/all.yml so a rebuild uses the same version.")
     return 0
 
 

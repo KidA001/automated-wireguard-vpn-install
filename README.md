@@ -158,6 +158,7 @@ Re-run `./deploy.sh` at any time. It is idempotent.
 | `--non-interactive` | Reuse the saved answers with no prompts |
 | `--reconfigure` | Ask every question again |
 | `--tags <role>` | Re-apply only some components |
+| `--upgrade <service>` | Move `adguard`, `wg-easy`, `authelia` or `caddy` to its next major version and deploy just that, without the questions ([details](#-nightly-updates)) |
 | `--check` | Dry run, showing what would change. It only works on a server that's already set up |
 | `--show-totp` | Show the authenticator QR code again |
 
@@ -265,7 +266,9 @@ Every night at the maintenance time (default 2:00 AM in your timezone), `vpn-mai
 2. Updates the containers one at a time:
    - Each container runs an exact pinned version.
    - If an update fails its health check, it's rolled back and that version is never tried again.
-   - Major versions (e.g. Caddy 3) are never installed automatically; they're only reported.
+   - Major versions (e.g. Caddy 3) are never installed automatically; they're only reported. To install one, run
+     `./deploy.sh --upgrade caddy` (after reading its release notes), then commit the changed
+     `ansible/group_vars/all.yml`. AdGuard counts minor versions (v1.1) as majors, because they can break things too.
 3. Pings your Healthchecks.io check, if you set one up. Healthchecks emails you if the run failed or didn't happen.
 4. Reboots only if an update requires it (e.g. a new kernel). Your VPN drops for about a minute.
 

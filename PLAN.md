@@ -1065,6 +1065,9 @@ earlier sections, these notes are authoritative.
 - Deploys run `vpn-maintenance --sync`, which pins only services that are new or whose track changed in
   `group_vars` (and clears their quarantine). Re-deploys therefore never query registries or change versions.
 - `adguard/adguardhome:v1.0.*` resolves to the newest stable `v1.0.N` through the Docker Hub API.
+- `./deploy.sh --upgrade <service>` moves one track to its next major: it lists the image's tags through the registry
+  API from the deploying machine (Docker Hub and ghcr.io, no Docker needed), rewrites the line in `group_vars/all.yml`,
+  then deploys `--tags maintenance,<service>` without the questions.
 
 **`vpn-heal`:** a timer every 2 minutes. It starts exited or created stack containers and restarts unhealthy ones.
 It skips while maintenance is running.

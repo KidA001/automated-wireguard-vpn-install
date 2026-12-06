@@ -306,6 +306,41 @@ def test_ula_prefix_is_canonical():
         assert cidr == detect.canonical_cidr(cidr)
 
 
+@pytest.mark.parametrize(
+    ("track", "tags", "expected"),
+    [
+        ("caddy:2", ["2", "2.8", "3", "4", "latest"], "caddy:4"),
+        ("caddy:2", ["1", "2", "2.9.1", "latest"], None),
+        (
+            "adguard/adguardhome:v1.0.*",
+            ["v1.0.1", "v1.1.0", "v1.1.0-b.1", "v0.107.80"],
+            "adguard/adguardhome:v1.1.*",
+        ),
+        ("adguard/adguardhome:v1.0.*", ["v1.0.1", "v1.1.0-b.1", "v2.0.0-b.1"], None),
+        ("adguard/adguardhome:v0.107.*", ["v0.107.80", "v1.0.1", "v1.1.0"], "adguard/adguardhome:v1.1.*"),
+    ],
+)
+def test_next_track(track, tags, expected):
+    from wizard import upgrade
+
+    assert upgrade.next_track(track, tags) == expected
+
+
+def test_set_track_changes_only_that_line(tmp_path, monkeypatch):
+    from wizard import upgrade
+
+    original = (
+        "images:\n  wg_easy: ghcr.io/wg-easy/wg-easy:15\n  caddy: caddy:2\n\nmem_limits:\n  caddy: 64m\n"
+    )
+    path = tmp_path / "all.yml"
+    path.write_text(original)
+    monkeypatch.setattr(upgrade, "GROUP_VARS", path)
+    upgrade.set_track("caddy", "caddy:2", "caddy:3")
+    assert path.read_text() == original.replace("caddy: caddy:2", "caddy: caddy:3")
+    with pytest.raises(SystemExit):
+        upgrade.set_track("caddy", "caddy:2", "caddy:4")
+
+
 def test_every_prompt_runs(monkeypatch):
     """Walk through every essential and advanced prompt with canned answers (catches crashes)."""
     from wizard import cloudflare, prompts, ui
