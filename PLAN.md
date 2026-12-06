@@ -106,7 +106,7 @@ and (3) automated recovery over manual tuning.
   | `caddy:2` | major | Official image publishes major tags |
   | `ghcr.io/wg-easy/wg-easy:15` | major | Major tag published |
   | `authelia/authelia:4` | major | Authelia publishes `4` as well as `4.39`. Tracking `4` gets new minors (e.g. 4.40) instead of going stale on 4.39 |
-  | `adguard/adguardhome` | **v0.107.x, resolved to a digest** | AdGuard publishes only `vX.Y.Z` and `latest`. `latest` will jump to v1.0 when it goes stable, which would be an unattended major upgrade. `vpn-maintenance` picks the newest `v0.107.*` tag from the registry instead |
+  | `adguard/adguardhome` | **v1.0.x, resolved to a digest** | AdGuard publishes only `vX.Y.Z` and `latest`, and since v1.0 its minor releases may include breaking changes. `vpn-maintenance` picks the newest `v1.0.*` tag from the registry, so a new minor (v1.1) is only reported, like a major |
 
   - Every update records the exact image digests in `/opt/vpn/images.lock` (§11).
   - A weekly check reports any *new major* version available in `vpn-status` and the Healthchecks message. Majors are
@@ -570,7 +570,7 @@ All times are in the server timezone, which is set to the timezone you chose. **
    - Origins: Debian, Debian-security, Debian updates, Docker CE.
    - `Remove-Unused-Dependencies`, `AutoFixInterruptedDpkg`.
 2. **Containers:**
-   1. For each service, resolve the target tag (major tag, or the newest `v0.107.*` for AdGuard; §2) and pull it.
+   1. For each service, resolve the target tag (major tag, or the newest `v1.0.*` for AdGuard; §2) and pull it.
    2. If the new digest is in the **quarantine list** in `/opt/vpn/images.lock`, skip it and keep the current digest.
    3. Otherwise `up -d` with the new digest and wait up to 5 min for the healthcheck.
    4. **If unhealthy:** roll back to the previous digest in `images.lock`, **add the bad digest to quarantine**, and
@@ -1064,7 +1064,7 @@ earlier sections, these notes are authoritative.
 - `/opt/vpn/images.json` holds `pinned` and `quarantine`. `/opt/vpn/.env` holds `IMAGE_*`, which compose interpolates.
 - Deploys run `vpn-maintenance --sync`, which pins only services that are new or whose track changed in
   `group_vars` (and clears their quarantine). Re-deploys therefore never query registries or change versions.
-- `adguard/adguardhome:v0.107.*` resolves to the newest stable `v0.107.N` through the Docker Hub API.
+- `adguard/adguardhome:v1.0.*` resolves to the newest stable `v1.0.N` through the Docker Hub API.
 
 **`vpn-heal`:** a timer every 2 minutes. It starts exited or created stack containers and restarts unhealthy ones.
 It skips while maintenance is running.
